@@ -679,81 +679,83 @@ function renderDetailBasic(n) {
         defText = `// ${displayName.startsWith('N_') ? n.hash : toPascalCase(displayName)}\n${n.return_type} ${n.name || n.hash} (${paramsStr})`;
     
     } else if (userSettings.lang === 'lua') {
-        let paramsStr = n.params.length > 0 ? '\n\t\t' : '';
+        const inputParams = [];
+        const outParams = [];
         n.params.forEach(p => {
             if (p.type === 'char*' || !p.type.includes('*')) {
-                paramsStr += `${p.name} --[[ ${mapLuaType(p.type, true).replace('*', '')} ]], `;
-                if (n.params.length > 1) {
-                    paramsStr += '\n\t\t';
-                }
+                inputParams.push(`${p.name} --[[ ${mapLuaType(p.type, true).replace('*', '')} ]]`);
+            } else {
+                outParams.push(p);
             }
         });
-        paramsStr = paramsStr.slice(0, n.params.length > 1 ? -5 : -2);
-        
+
+        const hasMultipleInputs = inputParams.length > 1;
+        const paramsBody = inputParams.length > 0
+            ? `\n\t\t${inputParams.join(', \n\t\t')}\n\t`
+            : '';
+
         const retType = mapLuaType(n.return_type);
-        if (retType == 'void') {
-            defText = `${displayName}(${paramsStr}${n.params.length > 0 ? '\n' : ''})`;
+        if (retType === 'void' && outParams.length === 0) {
+            const voidParamsBody = inputParams.length > 0
+                ? `\n\t\t${inputParams.join(', \n\t\t')}\n`
+                : '';
+            defText = `${displayName}(${voidParamsBody})`;
         } else {
-            defText = `local retval --[[ ${retType} ]]`
-            n.params.forEach(p => {
-                if (p.type.includes('*') && p.type !== 'char*') {
-                    defText += `, \n\t${p.name} --[[ ${mapLuaType(p.type, true).replace('*', '')} ]]`
-                }
+            const returnParts = [];
+            if (retType !== 'void') {
+                returnParts.push(`retval --[[ ${retType} ]]`);
+            }
+            outParams.forEach(p => {
+                returnParts.push(`${p.name} --[[ ${mapLuaType(p.type, true).replace('*', '')} ]]`);
             });
-            defText += ` =\n\t${displayName}(${paramsStr}${n.params.length > 0 ? '\n\t' : ''})`;
+            defText = `local ${returnParts.join(', \n\t')} =\n\t${displayName}(${paramsBody})`;
         }
 
         defText = `-- ${n.name || n.hash}\n${defText}`;
     } else if (userSettings.lang === 'javascript') {
         const retType = mapJavascriptType(n.return_type, true);
-        let paramsStr = retType === 'void' ? (n.params.length > 0 ? '\n\t' : '') : (n.params.length > 0 ? '\n\t\t' : '');
-        let pointerNum = 0;
+        const inputParams = [];
+        const outParams = [];
         n.params.forEach(p => {
             if (p.type === 'char*' || !p.type.includes('*')) {
-                paramsStr += `${p.name}: ${mapJavascriptType(p.type, true).replace('*', '')}, `
-                if (n.params.length > 1) {
-                    paramsStr += retType === 'void' ? '\n\t' : '\n\t\t';
-                }
+                inputParams.push(`${p.name}: ${mapJavascriptType(p.type, true).replace('*', '')}`);
             } else {
-                pointerNum++;
+                outParams.push(p);
             }
         });
-        paramsStr = paramsStr.slice(0, n.params.length > 1 ? (retType === 'void' ? -4 : -5) : -2);
 
-        if (retType == 'void') {
-            defText = `${displayName}(${paramsStr}${n.params.length > 0 ? '\n' : ''})`;
+        const paramsBody = inputParams.length > 0
+            ? `\n\t\t${inputParams.join(', \n\t\t')}\n\t`
+            : '';
+
+        if (retType === 'void' && outParams.length === 0) {
+            const voidParamsBody = inputParams.length > 0
+                ? `\n\t\t${inputParams.join(', \n\t\t')}\n`
+                : '';
+            defText = `${displayName}(${voidParamsBody})`;
         } else {
-            defText = `const `
-            if (pointerNum > 0) defText += '[';
-            defText += 'retval';
-            n.params.forEach(p => {
-                if (p.type.includes('*') && p.type !== 'char*') {
-                    defText += `, ${p.name}`
-                }
+            const returnNames = [];
+            const returnTypes = [];
+            if (retType !== 'void') {
+                returnNames.push('retval');
+                returnTypes.push(retType);
+            }
+            outParams.forEach(p => {
+                returnNames.push(p.name);
+                returnTypes.push(mapJavascriptType(p.type, true).replace('*', ''));
             });
-            if (pointerNum > 0) defText += ']';
-            defText += ': ';
-            if (pointerNum > 0) defText += '[';
-            defText += retType;
-            n.params.forEach(p => {
-                if (p.type.includes('*') && p.type !== 'char*') {
-                    defText += `, ${mapJavascriptType(p.type, true).replace('*', '')}`
-                }
-            });
-            if (pointerNum > 0) defText += ']';
-            defText += ` = \n\t${displayName}(${paramsStr}${n.params.length > 0 ? '\n\t' : ''});`;
+            const isTuple = outParams.length > 0;
+            const namesExpr = isTuple ? `[${returnNames.join(', ')}]` : returnNames[0];
+            const typesExpr = isTuple ? `[${returnTypes.join(', ')}]` : returnTypes[0];
+            defText = `const ${namesExpr}: ${typesExpr} = \n\t${displayName}(${paramsBody});`;
         }
 
         defText = `// ${n.name || n.hash}\n${defText}`;
     } else if (userSettings.lang === 'c#') {
-        const retType = mapCSharpType(n.return_type);
+        const retType = mapCSharpType(n.return_type, true);
         let paramsStr = '';
         n.params.forEach(p => {
-            if (p.type.includes('*') && p.type !== 'char*') {
-                paramsStr += `, \n\tref ${mapCSharpType(p.type)} ${p.name}`;
-            } else {
-                paramsStr += `, \n\t${mapCSharpType(p.type)} ${p.name}`;
-            }
+            paramsStr += `, \n\t${mapCSharpType(p.type)} ${p.name}`;
         });
         paramsStr += n.params.length > 0 ? '\n' : '';
         
@@ -774,35 +776,37 @@ function renderDetailBasic(n) {
     $('#source-code-viewer').text(_t('msg.source_click'));
 }
 
-function mapCSharpType(type) {
+function mapCSharpType(type, ignoreRef) {
     if (!type) return "object";
-    const t = type.toLowerCase().replace('*', '');
-    let m = '';
+    const clean = type.trim().replace(/^const\s+/i, '');
+    const t = clean.toLowerCase().replace(/\*/g, '');
+    let m = clean.replace(/\*/g, '');
     if (t === 'void') m = 'void';
-    if (t === 'bool' || t === 'boolean') m = 'bool';
-    if (t === 'int') m = 'int';
-    if (t === 'float') m = 'float';
-    if (t === 'char' || t === 'char*') m = 'string';
-    if (t === 'vector3') m = 'Vector3';
-    if (t === 'entity') m = 'int /* Entity */';
-    if (t === 'ped') m = 'int /* Ped */';
-    if (t === 'vehicle') m = 'int /* Vehicle */';
-    if (t === 'player') m = 'int /* Player */';
-    if (t === 'object') m = 'int /* Object */';
-    if (t === 'any') m = 'Any';
-    if (type.includes('*')) m = `ref ${m}`;
+    else if (t === 'bool' || t === 'boolean') m = 'bool';
+    else if (t === 'int' || t === 'scrhandle' || t === 'blip' || t === 'cam' || t === 'fireid' || t === 'pickup' || t === 'interior' || t === 'itemset' || t === 'decisionmaker' || t === 'group' || t === 'rope' || t === 'tasksequence' || t === 'texture' || t === 'texturedict') m = 'int';
+    else if (t === 'hash') m = 'uint';
+    else if (t === 'float') m = 'float';
+    else if (t === 'char') m = 'string';
+    else if (t === 'vector3') m = 'Vector3';
+    else if (t === 'entity') m = 'int /* Entity */';
+    else if (t === 'ped') m = 'int /* Ped */';
+    else if (t === 'vehicle') m = 'int /* Vehicle */';
+    else if (t === 'player') m = 'int /* Player */';
+    else if (t === 'object') m = 'int /* Object */';
+    else if (t === 'any') m = 'Any';
+    if (clean.includes('*') && t !== 'char' && !ignoreRef) m = `ref ${m}`;
     return m;
 }
 
 function mapLuaType(type, ignoreRef) {
     if (!type) return "object";
-    if (type.includes('*') && type !== 'char*' && !ignoreRef) return false;
-    const t = type.toLowerCase();
+    const clean = type.trim().replace(/^const\s+/i, '');
+    if (clean.includes('*') && clean !== 'char*' && !ignoreRef) return false;
+    const t = clean.toLowerCase().replace(/\*/g, '');
     if (t === 'void') return 'void';
     if (t === 'bool' || t === 'boolean') return 'boolean';
-    if (t === 'int') return 'number';
-    if (t === 'float') return 'number';
-    if (t === 'char' || t === 'char*') return 'string';
+    if (t === 'int' || t === 'float' || t === 'hash') return 'number';
+    if (t === 'char') return 'string';
     if (t === 'vector3') return 'Vector3';
     if (t === 'entity') return 'Entity';
     if (t === 'ped') return 'Ped';
@@ -810,26 +814,27 @@ function mapLuaType(type, ignoreRef) {
     if (t === 'player') return 'Player';
     if (t === 'object') return 'Object';
     if (t === 'any') return 'Any';
-    return type; 
+    return clean.replace(/\*/g, '');
 }
 
 function mapJavascriptType(type, ignoreRef) {
     if (!type) return "object";
-    if (type.includes('*') && type !== 'char*' && !ignoreRef) return false;
-    const t = type.toLowerCase();
+    const clean = type.trim().replace(/^const\s+/i, '');
+    if (clean.includes('*') && clean !== 'char*' && !ignoreRef) return false;
+    const t = clean.toLowerCase().replace(/\*/g, '');
     if (t === 'void') return 'void';
     if (t === 'bool' || t === 'boolean') return 'boolean';
-    if (t === 'int' || t === 'int*') return 'int';
-    if (t === 'float' || t === 'float*') return 'float';
-    if (t === 'char' || t === 'char*') return 'string';
-    if (t === 'vector3' || t === 'vector3*') return '[float, float, float]';
+    if (t === 'int') return 'int';
+    if (t === 'float') return 'float';
+    if (t === 'char') return 'string';
+    if (t === 'vector3') return '[float, float, float]';
     if (t === 'entity') return 'Entity';
     if (t === 'ped') return 'Ped';
     if (t === 'vehicle') return 'Vehicle';
     if (t === 'player') return 'Player';
     if (t === 'object') return 'Object';
     if (t === 'any') return 'Any';
-    return type; 
+    return clean.replace(/\*/g, '');
 }
 
 function toCamelCase(str) {
@@ -843,10 +848,15 @@ function toCamelCase(str) {
 
 function toPascalCase(str) {
     if (!str) return "";
+    if (/^0x[0-9a-f]+$/i.test(str)) return str;
     return str
         .toLowerCase()
         .split('_')
-        .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+        .map(word => {
+            if (!word) return '';
+            if (/^\d/.test(word)) return '_' + word;
+            return word.charAt(0).toUpperCase() + word.slice(1);
+        })
         .join('');
 }
 
@@ -1238,8 +1248,7 @@ function renderNextBatch() {
         } else {
             const native = item.data;
             const params = native.params || [];
-            const paramsHtml = params.map((p, idx) => {
-                const isLast = idx === params.length - 1;
+            const paramsHtml = params.map(p => {
                 let displayType = p.type;
                 if (userSettings.lang === 'javascript') {
                     displayType = mapJavascriptType(p.type);
@@ -1248,9 +1257,11 @@ function renderNextBatch() {
                 } else if (userSettings.lang === 'lua') {
                     displayType = mapLuaType(p.type);
                 }
-                if (displayType == false) return '';
-                return `<span class="text-gray-400">${getGenericTypeColor(p.type)}${displayType}</span> <span class="text-gray-300 group-hover:text-white">${p.name}</span>${isLast ? '' : ', '}`;
-            }).join('');
+                if (displayType === false) {
+                    return null;
+                }
+                return `<span class="text-gray-400">${displayType}</span> <span class="text-gray-300 group-hover:text-white">${p.name}</span>`;
+            }).filter(Boolean).join(', ');
 
             let displayName = native.name || native.hash;
             if (userSettings.game === 'gta5' && native.name_sp) {
@@ -1315,8 +1326,6 @@ function switchTab(tab) {
         }
     }
 }
-
-function getGenericTypeColor(type) { return ''; }
 
 function getTypeColorClass(type) {
     if (!type) return 'text-gray-400';

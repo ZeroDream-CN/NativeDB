@@ -3,6 +3,7 @@ bin/
 test/
 upx.log
 nativedb
+backup-nativedb
 nativedb.sqlite
 nativedb.sqlite-wal
 nativedb.sqlite-shm

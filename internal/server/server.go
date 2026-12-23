@@ -53,7 +53,15 @@ func Start(config *core.AppConfig) error {
 					c.File(file)
 					return
 				}
-				c.File(filepath.Join(config.FrontendPath, "index.html"))
+				// 如果是默认路径，返回 index.html，否则检查文件是否存在，存在则发送，否则返回 404
+				if path == "/" {
+					c.File(filepath.Join(config.FrontendPath, "index.html"))
+					return
+				} else if info, err := os.Stat(file); err == nil && info.IsDir() {
+					c.File(filepath.Join(config.FrontendPath, "index.html"))
+					return
+				}
+				c.JSON(http.StatusNotFound, gin.H{"error": "Not Found"})
 			})
 		}
 	}
