@@ -23,7 +23,7 @@
 
 </div>
 
-![preview](https://github.com/user-attachments/assets/493e0f71-a159-495d-8909-0077b11236a7)
+<img width="1920" height="949" alt="ndb cfx rs_" src="https://github.com/user-attachments/assets/a0b910eb-062d-4f15-97b8-d4b8bc7484bc" />
 
 ## Project Introduction
 
