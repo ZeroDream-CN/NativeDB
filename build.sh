@@ -20,6 +20,11 @@ fi
 
 start_time=$(date +%s)
 
+if command -v npm &> /dev/null && [ -f "frontend/package.json" ]; then
+    echo "Building frontend..."
+    (cd frontend && npm ci && npm run build) || exit 1
+fi
+
 if [ ! -d "bin" ]; then
     mkdir bin
 else

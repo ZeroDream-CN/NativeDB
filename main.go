@@ -9,14 +9,13 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"nativedb/internal/commands"
 	"nativedb/internal/core"
 	"nativedb/internal/server"
 )
 
-//go:embed frontend
+//go:embed all:frontend/dist
 var embeddedFrontend embed.FS
 
 func main() {
@@ -61,27 +60,11 @@ func checkAndReleaseFrontend(targetPath string) error {
 
 	fmt.Printf("Frontend directory '%s' not found. Extracting embedded assets...\n", targetPath)
 
-	root := "frontend"
+	root := "frontend/dist"
 
 	err := fs.WalkDir(embeddedFrontend, root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
-		}
-
-		if !d.IsDir() {
-			name := d.Name()
-
-			if strings.HasSuffix(name, ".map") {
-				return nil
-			}
-
-			if strings.HasSuffix(name, ".js") && !strings.HasSuffix(name, ".min.js") {
-				return nil
-			}
-
-			if strings.HasSuffix(name, ".css") && !strings.HasSuffix(name, ".min.css") {
-				return nil
-			}
 		}
 
 		relPath, err := filepath.Rel(root, path)

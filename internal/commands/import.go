@@ -49,7 +49,7 @@ type NativeExample struct {
  * @brief 初始化导入命令
  */
 func init() {
-	Register("import", "Import data. Usage: import <native|nativecfx|sources> [file/path]", handleImport)
+	Register("import", "Import data. Usage: import [-f|--force] <native|nativecfx|sources|clear> [file/path]", handleImport)
 }
 
 /**
@@ -70,11 +70,11 @@ func CheckAndAutoImport() {
 	if count == 0 {
 		log.Println("[AutoImport] Database is empty. Starting automatic import...")
 		log.Println("[AutoImport] Processing natives.json (GTA5)...")
-		if err := runImportNative("natives.json", URL_NATIVE_GTA, "gta5", true); err != nil {
+		if err := runImportNative("natives.json", URL_NATIVE_GTA, "gta5", true, false); err != nil {
 			log.Printf("[AutoImport] Failed to import natives.json: %v", err)
 		}
 		log.Println("[AutoImport] Processing natives_cfx.json (CFX)...")
-		if err := runImportNative("natives_cfx.json", URL_NATIVE_CFX, "gta5", true); err != nil {
+		if err := runImportNative("natives_cfx.json", URL_NATIVE_CFX, "gta5", true, false); err != nil {
 			log.Printf("[AutoImport] Failed to import natives_cfx.json: %v", err)
 		}
 		log.Println("[AutoImport] Automatic import completed.")
@@ -87,12 +87,22 @@ func CheckAndAutoImport() {
  * @return error 导入错误
  */
 func handleImport(args []string) error {
-	if len(args) < 1 {
-		return fmt.Errorf("missing subcommand. usage: import <native|nativecfx|sources> [args]")
+	forceDownload := false
+	positional := make([]string, 0, len(args))
+	for _, arg := range args {
+		if arg == "-f" || arg == "--force" {
+			forceDownload = true
+			continue
+		}
+		positional = append(positional, arg)
 	}
 
-	subCmd := args[0]
-	restArgs := args[1:]
+	if len(positional) < 1 {
+		return fmt.Errorf("missing subcommand. usage: import [-f|--force] <native|nativecfx|sources|clear> [args]")
+	}
+
+	subCmd := positional[0]
+	restArgs := positional[1:]
 
 	if core.DB == nil {
 		if core.Config == nil {
@@ -107,13 +117,13 @@ func handleImport(args []string) error {
 		if len(restArgs) > 0 {
 			targetFile = restArgs[0]
 		}
-		return runImportNative(targetFile, URL_NATIVE_GTA, "gta5", true)
+		return runImportNative(targetFile, URL_NATIVE_GTA, "gta5", true, forceDownload)
 	case "nativecfx":
 		targetFile := "natives_cfx.json"
 		if len(restArgs) > 0 {
 			targetFile = restArgs[0]
 		}
-		return runImportNative(targetFile, URL_NATIVE_CFX, "gta5", true)
+		return runImportNative(targetFile, URL_NATIVE_CFX, "gta5", true, forceDownload)
 	case "sources":
 		targetDir := "natives"
 		if len(restArgs) > 0 {
@@ -133,11 +143,16 @@ func handleImport(args []string) error {
  * @param downloadURL 下载 URL
  * @param defaultGame 默认游戏
  * @param usePatch 是否使用补丁
+ * @param forceDownload 是否强制重新下载文件
  * @return error 导入错误
  */
-func runImportNative(filePath, downloadURL, defaultGame string, usePatch bool) error {
-	if !core.FileExists(filePath) {
-		fmt.Printf("File '%s' not found. Downloading from %s...\n", filePath, downloadURL)
+func runImportNative(filePath, downloadURL, defaultGame string, usePatch, forceDownload bool) error {
+	if forceDownload || !core.FileExists(filePath) {
+		if forceDownload && core.FileExists(filePath) {
+			fmt.Printf("Force re-downloading '%s' from %s...\n", filePath, downloadURL)
+		} else {
+			fmt.Printf("File '%s' not found. Downloading from %s...\n", filePath, downloadURL)
+		}
 		if err := core.DownloadFile(filePath, downloadURL); err != nil {
 			return fmt.Errorf("download failed: %v", err)
 		}
@@ -146,7 +161,7 @@ func runImportNative(filePath, downloadURL, defaultGame string, usePatch bool) e
 
 	patchMap := make(map[string]NativeDoc)
 	if usePatch {
-		if !core.FileExists(FILE_NATIVE_GITHUB) {
+		if forceDownload || !core.FileExists(FILE_NATIVE_GITHUB) {
 			if err := core.DownloadFile(FILE_NATIVE_GITHUB, URL_NATIVE_GITHUB); err == nil {
 				fmt.Println("Patch file downloaded.")
 			}
